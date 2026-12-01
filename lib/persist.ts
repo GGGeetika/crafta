@@ -1,6 +1,6 @@
 import { restore, type Story } from './story/engine.ts';
 
-/** Local-only persistence. Nothing here ever leaves the device. */
+/** This device's copy of books and drafts (the testing Studio keeps its own copy via lib/analytics). */
 const DRAFT = 'crafta.v2.draft';
 const SHELF = 'crafta.v2.shelf';
 

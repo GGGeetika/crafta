@@ -48,7 +48,7 @@ export function Home({ draft, shelf, onMake, onContinue, onRead }: {
           <div className="shelf-plank" aria-hidden="true" />
         </section>
       )}
-      <footer className="home-foot">Little books. Big memories. · Everything stays on this device.</footer>
+      <footer className="home-foot">Little books. Big memories. · Testing version: we save the books you make, and how you use Crafta, to help us improve it.</footer>
     </main>
   );
 }

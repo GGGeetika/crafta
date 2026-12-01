@@ -4,7 +4,7 @@ import { authorNames, decodeBook, newStory, type Story } from '@/lib/story/engin
 import { MAYA_LOOK, type Hero } from '@/lib/story/hero';
 import { HeroBuilder } from './HeroBuilder';
 import { clearDraft, loadDraft, loadShelf, saveDraft, shelveBook } from '@/lib/persist';
-import { track } from '@/lib/analytics';
+import { deviceContext, saveBookSnapshot, track, watchSession } from '@/lib/analytics';
 import { Home } from './Home';
 import { Authors } from './Authors';
 import { Make } from './Make';
@@ -44,44 +44,51 @@ export function Studio() {
   const [authors, setAuthors] = useState({ child: '', grownup: '' });
 
   useEffect(() => {
-    track('session_started');
-    setShelf(loadShelf());
-    setDraft(loadDraft());
+    const books = loadShelf();
+    const d = loadDraft();
+    setShelf(books);
+    setDraft(d);
     const m = window.location.hash.match(/book=([\w-]+)/);
+    track('session_started', { p: { ...deviceContext(), shelf: books.length, draft: !!d, viaSharedLink: !!m } });
     if (m) {
       const b = decodeBook(m[1]);
-      if (b) { setReading(b); setShared(true); setScreen('read'); }
+      if (b) { setReading(b); setShared(true); setScreen('read'); track('shared_link_opened', { b: b.id }); }
       else setNotice('That book link seems to be incomplete.');
     }
+    return watchSession();
   }, []);
 
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
 
   const update = useCallback((s: Story) => {
     setStory(s);
+    saveBookSnapshot(s);
     if (!saveDraft(s)) setNotice('This browser isn’t letting us save, so keep this page open until the book is finished.');
   }, []);
 
   function begin() {
-    if (shelf.length > 0) track('second_book_started');
+    if (shelf.length > 0) track('second_book_started', { p: { booksOnShelf: shelf.length } });
     setScreen('authors');
   }
 
   function named(a: { child: string; grownup: string }) {
     setAuthors(a);
+    track('authors_named', { p: { child: a.child.trim(), grownup: a.grownup.trim() } });
     setScreen('hero');
   }
 
   function start(hero: Hero) {
     const s = newStory(authors, Date.now(), hero);
+    const { look } = s.hero;
+    track('hero_built', { b: s.id, p: { name: s.hero.name, pronoun: s.hero.pronoun, skin: look.skin, hair: look.hair, hairColor: look.hairColor, coat: look.coat, glasses: look.glasses, usedMaya: s.hero.name === 'Maya' } });
     update(s);
     setDraft(s);
     setScreen('make');
   }
 
   function finish(s: Story) {
-    track('book_completed');
-    if (shelveBook(s)) track('book_saved');
+    track('book_completed', { b: s.id, p: { minutes: Math.round(((s.finishedAt ?? Date.now()) - s.createdAt) / 6000) / 10, title: s.picks.title?.text ?? '' } });
+    if (shelveBook(s)) track('book_saved', { b: s.id, p: { where: 'shelf' } });
     clearDraft();
     setDraft(null);
     setShelf(loadShelf());
@@ -116,15 +123,15 @@ export function Studio() {
       {screen === 'authors' && <Authors initial={prefill} onStart={named} onBack={home} />}
       {screen === 'hero' && <HeroBuilder childName={authors.child} initial={lastHero(authors.child)} onDone={start} onBack={() => setScreen('authors')} />}
       {screen === 'make' && story && <Make story={story} onChange={update} onFinish={finish} onHome={home} />}
-      {screen === 'reveal' && story && <Reveal story={story} onRead={() => read(story)} onShare={() => setSharing(story)} onHome={home} />}
+      {screen === 'reveal' && story && <Reveal story={story} onRead={() => read(story)} onShare={() => { setSharing(story); track('share_opened', { b: story.id, p: { from: 'reveal' } }); }} onHome={home} />}
       {screen === 'read' && reading && (
         <Reader
           story={reading}
           shared={shared}
           onClose={home}
           onAgain={() => { home(); begin(); }}
-          onShare={() => setSharing(reading)}
-          onKeep={() => { if (shelveBook(reading)) { setShelf(loadShelf()); setNotice('Added to your bookshelf.'); } }}
+          onShare={() => { setSharing(reading); track('share_opened', { b: reading.id, p: { from: 'reader' } }); }}
+          onKeep={() => { if (shelveBook(reading)) { track('shared_book_kept', { b: reading.id }); setShelf(loadShelf()); setNotice('Added to your bookshelf.'); } }}
         />
       )}
       {sharing && <ShareSheet story={sharing} onClose={() => setSharing(null)} />}

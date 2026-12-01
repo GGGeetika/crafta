@@ -50,9 +50,9 @@ export function ShareSheet({ story, onClose }: { story: Story; onClose: () => vo
     const url = bookLink(story);
     const data = { title: `${bookTitle(story)} — by ${byline(story)}`, text: 'We made a book together today!', url };
     try {
-      if (navigator.share) { await navigator.share(data); track('book_shared'); setNote('Sent. Anyone with the link can read your book — no sign-up needed.'); return; }
+      if (navigator.share) { await navigator.share(data); track('book_shared', { b: story.id, p: { method: 'link', via: 'share-sheet' } }); setNote('Sent. Anyone with the link can read your book — no sign-up needed.'); return; }
       await navigator.clipboard.writeText(url);
-      track('book_shared');
+      track('book_shared', { b: story.id, p: { method: 'link', via: 'copied' } });
       setNote('Link copied. Paste it into a message to send your book.');
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setNote('Couldn’t share just now. Try saving the book instead.');
@@ -72,7 +72,7 @@ export function ShareSheet({ story, onClose }: { story: Story; onClose: () => vo
         file = new File([await coverPng(story, cover)], fileName(story, 'png'), { type: 'image/png' });
       }
       const how = await deliver(file);
-      if (how !== 'cancelled') { track(how === 'shared' ? 'book_shared' : 'book_saved'); setNote(kind === 'book' ? 'Saved! The book file opens in any web browser, even offline.' : 'Saved the cover picture.'); }
+      if (how !== 'cancelled') { track(how === 'shared' ? 'book_shared' : 'book_saved', { b: story.id, p: { method: kind === 'book' ? 'book-file' : 'cover-picture', via: how } }); setNote(kind === 'book' ? 'Saved! The book file opens in any web browser, even offline.' : 'Saved the cover picture.'); }
     } catch {
       setNote('Something went wrong saving. Please try again.');
     } finally {
@@ -98,7 +98,7 @@ export function ShareSheet({ story, onClose }: { story: Story; onClose: () => vo
               <button type="button" className="btn" onClick={() => save('book')} disabled={!!busy}><Icon name="download" size={18} /> {busy === 'book' ? 'Binding the book…' : 'Save the whole book'}</button>
               <button type="button" className="btn" onClick={() => save('cover')} disabled={!!busy}><Icon name="image" size={18} /> {busy === 'cover' ? 'Painting the cover…' : 'Save the cover picture'}</button>
             </div>
-            <p className="sheet-fine">The link holds the whole book inside it, so nothing is stored on our servers. Anyone you send it to can read it, without an account.</p>
+            <p className="sheet-fine">The link holds the whole book inside it. Anyone you send it to can read it, without an account. It is never posted publicly.</p>
           </>
         )}
         {note && <p className="sheet-note" role="status">{note}</p>}
