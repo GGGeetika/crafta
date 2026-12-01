@@ -12,12 +12,49 @@ import { BrandMark, Icon } from '../ui/marks';
 
 type Leaf = { kind: 'cover' } | { kind: 'title' } | { kind: 'page'; n: number } | { kind: 'end' } | { kind: 'authors' };
 
+const ANSWERS = [
+  { id: 'very', label: 'Very disappointed' },
+  { id: 'somewhat', label: 'Somewhat disappointed' },
+  { id: 'not', label: 'Not disappointed' },
+] as const;
+
+/** The one-tap product-market-fit question, for the grown-up, once per book. */
+function FeedbackAsk({ bookId }: { bookId: string }) {
+  const key = `crafta.v2.fb.${bookId}`;
+  const [answer, setAnswer] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const [comment, setComment] = useState('');
+  const [sent, setSent] = useState(false);
+  function choose(a: string) {
+    setAnswer(a);
+    try { localStorage.setItem(key, a); } catch { /* */ }
+    track('feedback', { b: bookId, p: { answer: a } });
+  }
+  if (sent) return <p className="fb fb-thanks">Thank you. That really helps.</p>;
+  if (!answer) return (
+    <div className="fb" role="group" aria-labelledby={`fbq-${bookId}`}>
+      <p className="fb-q" id={`fbq-${bookId}`}>For the grown-up: how would you feel if you could no longer use Crafta?</p>
+      <div className="fb-opts">{ANSWERS.map((a) => <button key={a.id} type="button" className="fb-opt" onClick={() => choose(a.id)}>{a.label}</button>)}</div>
+    </div>
+  );
+  return (
+    <form className="fb" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) track('feedback', { b: bookId, p: { answer, comment: comment.trim().slice(0, 600) } }); setSent(true); }}>
+      <label className="fb-q" htmlFor={`fbc-${bookId}`}>Thank you! Anything that would make Crafta better? <span className="fb-optional">(optional)</span></label>
+      <div className="fb-row">
+        <input id={`fbc-${bookId}`} value={comment} maxLength={600} onChange={(e) => setComment(e.target.value)} placeholder="A sentence is plenty" />
+        <button type="submit" className="btn btn-small">{comment.trim() ? 'Send' : 'Skip'}</button>
+      </div>
+    </form>
+  );
+}
+
 export function madeOn(s: Story) {
   return new Date(s.finishedAt ?? s.updatedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-export function Reader({ story, onClose, onAgain, onShare, shared = false, onKeep }: {
+export function Reader({ story, onClose, onAgain, onShare, shared = false, onKeep, silent = false }: {
   story: Story; onClose: () => void; onAgain: () => void; onShare?: () => void; shared?: boolean; onKeep?: () => void;
+  /** Reading from the Studio: record nothing and skip the feedback question. */
+  silent?: boolean;
 }) {
   const leaves: Leaf[] = [{ kind: 'cover' }, { kind: 'title' }, ...pages(story).map((p) => ({ kind: 'page' as const, n: p.n })), { kind: 'end' }, { kind: 'authors' }];
   const [i, setI] = useState(0);
@@ -28,8 +65,18 @@ export function Reader({ story, onClose, onAgain, onShare, shared = false, onKee
   const text = pages(story);
   const w = world(story);
 
-  useEffect(() => { track('book_opened'); try { setSize(Number(localStorage.getItem('crafta.v2.textsize')) || 1); } catch { /* */ } }, []);
-  useEffect(() => { if (leaves[i]?.kind === 'authors') track('reading_completed'); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+  const opened = useRef(Date.now());
+  const onLeaf = useRef(Date.now());
+  const seen = useRef(0);
+  useEffect(() => { if (!silent) track('book_opened', { b: story.id, p: { shared } }); try { setSize(Number(localStorage.getItem('crafta.v2.textsize')) || 1); } catch { /* */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (i === 0 || silent) return;
+    const now = Date.now();
+    track('page_turned', { b: story.id, p: { to: i, kind: leaves[i]?.kind ?? '', msOnPrevious: now - onLeaf.current, shared } });
+    onLeaf.current = now;
+    if (leaves[i]?.kind === 'authors' && seen.current < i) track('reading_completed', { b: story.id, p: { ms: now - opened.current, shared } });
+    seen.current = Math.max(seen.current, i);
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = useCallback((d: number) => {
     setI((cur) => { const n = Math.max(0, Math.min(leaves.length - 1, cur + d)); if (n !== cur) setDir(d > 0 ? 'fwd' : 'back'); return n; });
@@ -54,7 +101,7 @@ export function Reader({ story, onClose, onAgain, onShare, shared = false, onKee
   function onPointerDown(e: React.PointerEvent) { start.current = { x: e.clientX, y: e.clientY }; }
   function onPointerUp(e: React.PointerEvent) {
     const s = start.current; start.current = null;
-    if (!s || (e.target as HTMLElement).closest('button, a, input')) return;
+    if (!s || (e.target as HTMLElement).closest('button, a, input, form, .fb')) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { go(dx < 0 ? 1 : -1); return; }
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
@@ -104,6 +151,7 @@ export function Reader({ story, onClose, onAgain, onShare, shared = false, onKee
         {shared && onKeep && <button type="button" className="btn" onClick={onKeep}>Keep this book on our shelf</button>}
         {!shared && onShare && <button type="button" className="btn" onClick={onShare}><Icon name="share" size={18} /> Save or share</button>}
       </div>
+      {!shared && !silent && <FeedbackAsk bookId={story.id} />}
       <p className="r-imprint"><BrandMark size={20} /> Crafta · Little books. Big memories.</p>
     </div>
   );

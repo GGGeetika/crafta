@@ -77,6 +77,8 @@ export function Make({ story, onChange, onFinish, onHome }: { story: Story; onCh
   const { child, grownup } = authorNames(story);
 
   useEffect(() => { setCustom(false); setText(''); }, [step]);
+  const shownAt = useRef(Date.now());
+  useEffect(() => { shownAt.current = Date.now(); }, [step, moment]);
   useEffect(() => { if (!moment) heading.current?.focus({ preventScroll: true }); }, [step, moment]);
 
   const live: Scene = useMemo(() => {
@@ -95,29 +97,29 @@ export function Make({ story, onChange, onFinish, onHome }: { story: Story; onCh
   const round = meta.round;
   const labels: Record<string, string> = Object.fromEntries(opts.map((o) => [o.id, o.label]));
 
-  function commit(c: Choice) {
+  function commit(c: Choice, via: 'world' | 'panel', ms: number) {
     const s = step as StepId;
-    track('first_interaction');
-    track(meta.who === 'child' ? 'child_contribution' : meta.who === 'grownup' ? 'grownup_contribution' : 'joint_contribution', round);
     const next = choose(story, c);
     if (next === story) return;
+    track('choice', { b: story.id, r: round, p: { step: s, id: c.id, label: c.id === 'custom' ? c.text : labels[c.id], custom: c.id === 'custom', text: c.text, who: meta.who, via, ms } });
     const before = pageCount(story), after = pageCount(next);
     onChange(next);
     if (s === 'title') { onFinish(next); return; }
-    if (after > before) { track('round_completed', round); setFresh(after); setMoment(after); }
+    if (after > before) { track('round_completed', { b: story.id, r: round, p: { page: after } }); setFresh(after); setMoment(after); }
   }
 
-  function pick(id: string, text?: string) {
+  function pick(id: string, text?: string, via: 'world' | 'panel' = 'panel') {
     if (walking || moment) return;
+    const ms = Date.now() - shownAt.current;
     if (step === 'place') {
       setWalking(id as PlaceId);
-      window.setTimeout(() => { setWalking(null); commit({ id }); }, reduced() ? 150 : 1100);
+      window.setTimeout(() => { setWalking(null); commit({ id }, via, ms); }, reduced() ? 150 : 1100);
       return;
     }
-    commit(text !== undefined ? { id, text } : { id });
+    commit(text !== undefined ? { id, text } : { id }, via, ms);
   }
 
-  const onTap = (t: Tap) => { if (t.step === step) pick(t.id); };
+  const onTap = (t: Tap) => { if (t.step === step) pick(t.id, undefined, 'world'); };
   const momentPage = moment ? pages(story)[moment - 1] : null;
   const w = world(story);
   const describe = momentPage?.text ?? `${q.ask} ${meta.world ? q.hint : ''}`;
@@ -136,7 +138,7 @@ export function Make({ story, onChange, onFinish, onHome }: { story: Story; onCh
           <button type="button" className="home-btn" onClick={onHome} aria-label="Back to our bookshelf (your book is saved)"><BrandMark size={30} /></button>
           <span className="round">Round {moment ?? round} of 6 <span className="round-name">· {ROUNDS[(moment ?? round) - 1]}</span></span>
           {progress(story) > 0 && !moment && (
-            <button type="button" className="undo" onClick={() => onChange(undo(story))} aria-label="Change our last choice"><Icon name="undo" size={18} /><span>Change</span></button>
+            <button type="button" className="undo" onClick={() => { track('undo', { b: story.id, r: round, p: { step } }); onChange(undo(story)); }} aria-label="Change our last choice"><Icon name="undo" size={18} /><span>Change</span></button>
           )}
         </div>
 
@@ -184,7 +186,7 @@ export function Make({ story, onChange, onFinish, onHome }: { story: Story; onCh
           </div>
         )}
 
-        <BookStrip story={story} fresh={fresh} onOpen={setPeek} />
+        <BookStrip story={story} fresh={fresh} onOpen={(n) => { setPeek(n); track('page_peek', { b: story.id, p: { page: n } }); }} />
       </aside>
       {peek && <PageView story={story} n={peek} onClose={() => setPeek(null)} />}
       <span className="sr" aria-live="polite">{w.object ? `${story.hero.name} has ${THINGS[w.object].the}.` : ''}</span>

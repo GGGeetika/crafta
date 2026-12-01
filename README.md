@@ -73,7 +73,27 @@ components/studio/     Home, Authors, Make (canvas + turn panel + book strip), C
 
 **Reliability.** Stories are deterministic templates filled with the authors’ choices, so there is no network dependency and no waiting. A typed custom answer is cleaned (markup stripped, length capped) and woven into sentence frames that work with any wording. Progress autosaves after every choice. Reload and you’ll see *Continue our book*.
 
-**Privacy.** Everything stays in this browser’s local storage. A private link carries the whole book inside the URL *fragment* (`#book=…`), which browsers never send to a server, so there is nothing stored on our side. Analytics record event names with a random anonymous device id. No children’s names, story content, photos or birthdates are ever collected.
+**Privacy (testing version).** For early testing with families who know what is saved, Crafta saves every book (names, hero, choices and typed answers), every interaction, and grown-up feedback to the Studio database (see *Studio* below). Each device also keeps its own copy in local storage. A private link carries the whole book inside the URL *fragment* (`#book=…`), so recipients need no account. Set `CRAFTA_SAVE=off` in Vercel to stop saving before any wider launch.
+
+## Studio (testing insights)
+
+`/studio` is a private, password-protected page for the Crafta team. It shows:
+
+- **Headline numbers:** families, books started and finished, second books, returning families, minutes to finish, the product-market-fit score ("very disappointed" share; 40%+ is the usual signal of fit), how often children tap the picture rather than the list, and sharing.
+- **Funnel and drop-off:** how many books reach each page, get read and get shared, and where unfinished books stopped.
+- **What families invent:** every typed answer and custom title, plus grown-ups' comments.
+- **Choice popularity:** for every step (place, object, twist, friend, ending…), plus heroes, devices and "Change" taps.
+- **Every book:** open any book to read it exactly as the family made it, with a step-by-step timeline of how they made it (each choice, how long it took, picture or list).
+
+**What is saved (testing version, with testers' knowledge):** complete books (authors' names, the hero, every choice and typed answer), every interaction, and the grown-up's feedback. The app says so on its home page and title page. `lib/analytics.ts` sends events and `/api/books` receives book snapshots; `lib/store.ts` stores them; `lib/studioStats.ts` computes the numbers (tested in `tests/studio.test.ts`).
+
+**Setup (once):**
+
+1. **Database.** In the Vercel project, open **Storage** → **Create** (or Browse Marketplace) → **Upstash** → **Upstash for Redis** → free plan → connect it to the `crafta` project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
+2. **Password.** In **Settings → Environment Variables**, add `STUDIO_PASSWORD` with a password of your choice.
+3. **Redeploy** (Deployments → latest → Redeploy) so the new settings take effect, then open `/studio`. Any username works with that password.
+
+Until the database is connected, the Studio shows a warning and nothing is saved permanently. To stop saving (for example before a wider launch), add `CRAFTA_SAVE=off`.
 
 ## Deploy: publish.craftabooks.com
 

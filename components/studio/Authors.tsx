@@ -25,7 +25,7 @@ export function Authors({ initial, onStart, onBack }: { initial: { child: string
           <input value={grownup} onChange={(e) => setGrownup(e.target.value)} maxLength={24} placeholder="Mom, Grandpa, Auntie Jo…" autoComplete="off" autoCapitalize="words" />
         </label>
         <button type="submit" className="btn btn-primary btn-big">Open to page one</button>
-        <p className="authors-fine">First names or nicknames. They stay on this device.</p>
+        <p className="authors-fine">First names or nicknames. This is a testing version: your book is saved so the Crafta team can learn from it.</p>
       </form>
     </main>
   );
